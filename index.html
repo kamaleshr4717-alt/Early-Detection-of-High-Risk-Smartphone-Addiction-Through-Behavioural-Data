@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smartphone Addiction Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    <style>
+        :root { --purple: #5e5ce6; --bg: #f4f7fb; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        .sidebar { width: 260px; background: #fff; border-right: 1px solid #e0e0e0; padding: 25px; display: flex; flex-direction: column; }
+        .nav-btn { padding: 12px 15px; margin: 5px 0; cursor: pointer; border-radius: 10px; color: #444; font-weight: 500; transition: 0.3s; }
+        .nav-btn.active { background: var(--purple); color: white; }
+        .content { flex: 1; padding: 30px; overflow-y: auto; }
+        .section { display: none; animation: fadeIn 0.4s; }
+        .section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .card { background: white; border-radius: 20px; padding: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 25px; border: 1px solid #eee; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
+        .accuracy-badge { background: var(--purple); color: white; padding: 10px 20px; border-radius: 10px; font-weight: bold; }
+        .btn-export { background: #28a745; color: white; border: none; padding: 10px 20px; border-radius: 10px; cursor: pointer; font-weight: bold; }
+        .subject-card { background: white; border-radius: 15px; padding: 20px; margin-bottom: 15px; display: flex; align-items: center; border: 1px solid #eee; transition: 0.2s; }
+        .badge { padding: 6px 12px; border-radius: 20px; font-size: 10px; font-weight: bold; min-width: 110px; text-align: center; }
+        .ADDICTION { background: #ffebeb; color: #d63031; }
+        .MILD_ADDICTION { background: #fff4e6; color: #e67e22; }
+        .NO_ADDICTION { background: #ebfbee; color: #27ae60; }
+        .tag { background: #f0f0f7; color: #666; padding: 4px 10px; border-radius: 6px; font-size: 11px; margin-right: 5px; font-weight: 600; }
+        .btn-main { background: var(--purple); color: white; border: none; padding: 15px 35px; border-radius: 12px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h2 style="font-size:12px; color:#aaa; letter-spacing:1px; margin-bottom:30px;">KAMALESH R - 231DA028</h2>
+    <div class="nav-btn active" id="btn-datahub" onclick="nav('datahub')">Data Upload</div>
+    <div class="nav-btn" id="btn-eda" onclick="nav('eda')">Analytics</div>
+    <div class="nav-btn" id="btn-results" onclick="nav('results')">Predictions</div>
+</div>
+
+<div class="content">
+    <div id="datahub" class="section active">
+        <div style="text-align: center; margin-top: 100px;">
+            <div class="card" style="max-width: 500px; margin: auto; padding: 50px;">
+                <h1>Upload CSV Data</h1>
+                <input type="file" id="csvFile" accept=".csv" style="margin-bottom: 20px;"><br>
+                <button class="btn-main" onclick="upload()">START ANALYSIS</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="eda" class="section">
+        <h1>Analytics Overview</h1>
+        <div class="grid">
+            <div class="card"><h3>Population Split (%)</h3><canvas id="pieChart"></canvas></div>
+            <div class="card"><h3>Avg Usage (Hours)</h3><canvas id="barChart"></canvas></div>
+        </div>
+        <div class="card"><h3>Age Distribution (Curve Style)</h3><canvas id="ageChart"></canvas></div>
+    </div>
+
+    <div id="results" class="section">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
+            <div id="accBox" class="accuracy-badge">Model Accuracy: --%</div>
+            <button class="btn-export" onclick="location.href='/export'">DOWNLOAD EXCEL</button>
+        </div>
+        <div id="resultsList"></div>
+    </div>
+</div>
+
+<script>
+    Chart.register(ChartDataLabels);
+    let charts = {};
+
+    function nav(id) {
+        document.querySelectorAll('.section, .nav-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.getElementById('btn-' + id).classList.add('active');
+    }
+
+    async function upload() {
+        const file = document.getElementById('csvFile').files[0];
+        if(!file) return alert("Select a file");
+        const fd = new FormData(); fd.append('file', file);
+        const res = await (await fetch('/upload', {method:'POST', body:fd})).json();
+        if(res.status === 'success') {
+            document.getElementById('accBox').innerText = "Model Accuracy: " + res.data.accuracy + "%";
+            renderCharts(res.data);
+            renderList(res.data.results);
+            nav('eda');
+        }
+    }
+
+    function renderCharts(data) {
+        // Pie Chart
+        if(charts.pie) charts.pie.destroy();
+        charts.pie = new Chart(document.getElementById('pieChart'), {
+            type: 'pie',
+            data: { labels: ['No Addiction', 'Mild', 'Addiction'], datasets: [{ data: [data.pie['NO ADDICTION'], data.pie['MILD ADDICTION'], data.pie['ADDICTION']], backgroundColor: ['#27ae60', '#e67e22', '#d63031'] }] },
+            options: { plugins: { datalabels: { color: '#fff', formatter: (v, c) => { let sum = c.dataset.data.reduce((a,b) => a+b, 0); return ((v*100)/sum).toFixed(1) + "%"; }}}}
+        });
+
+        // Bar Chart
+        if(charts.bar) charts.bar.destroy();
+        charts.bar = new Chart(document.getElementById('barChart'), {
+            type: 'bar',
+            data: { labels: ['No Addiction', 'Mild', 'Addiction'], datasets: [{ data: [data.bar['NO ADDICTION'], data.bar['MILD ADDICTION'], data.bar['ADDICTION']], backgroundColor: '#5e5ce6' }] },
+            options: { plugins: { legend: {display: false}, datalabels: { anchor: 'end', align: 'top', formatter: v => v + "h" }}}
+        });
+
+        // Curved Age Chart
+        if(charts.age) charts.age.destroy();
+        charts.age = new Chart(document.getElementById('ageChart'), {
+            type: 'line',
+            data: { 
+                labels: Object.keys(data.age), 
+                datasets: [{ 
+                    label: 'Participants', 
+                    data: Object.values(data.age), 
+                    borderColor: '#5e5ce6', 
+                    borderWidth: 3,
+                    fill: true, 
+                    backgroundColor: 'rgba(94, 92, 230, 0.1)', 
+                    tension: 0.4, // THIS CREATES THE CURVE STYLE
+                    pointRadius: 5,
+                    pointBackgroundColor: '#5e5ce6'
+                }] 
+            },
+            options: { plugins: { datalabels: { display: false } }, scales: { y: { beginAtZero: true }}}
+        });
+    }
+
+    function renderList(results) {
+        document.getElementById('resultsList').innerHTML = results.map(row => `
+            <div class="subject-card">
+                <div style="width: 200px">
+                    <h4 style="margin:0; color:#333;">${row.name}</h4>
+                    <span style="font-size:11px; color:#888;">${row.age} yrs • ${row.usage}h usage</span>
+                </div>
+                <div style="width: 150px; text-align:center;">
+                    <span class="badge ${row.level.replace(' ', '_')}">${row.level}</span>
+                </div>
+                <div style="flex:1; display:flex; flex-wrap:wrap; gap:5px; margin-left:20px;">
+                    ${row.reasons.map(r => `<span class="tag">${r}</span>`).join('')}
+                </div>
+            </div>
+        `).join('');
+    }
+</script>
+</body>
+</html>
